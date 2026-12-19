@@ -263,6 +263,30 @@ export type Experiment = {
   started_at: string | null;
   completed_at: string | null;
   candidates: ExperimentCandidate[];
+  release_cases?: ReleaseCase[];
+};
+
+export type ReleaseCase = {
+  scenario_id: string;
+  repetition: number;
+  task: string;
+  expected: Record<string, unknown> & { repository: string; pull_number: number; decision?: string };
+  source_url: string;
+  snapshot_version: string;
+  evidence: {
+    check_count: number;
+    successful_checks: number;
+    failed_checks: string[];
+    pending_checks: string[];
+    approvals: number;
+    review_count: number;
+    mergeable_state: string;
+    security_sensitive_files: string[];
+  };
+  answers: Record<string, {
+    output: string; decision: string | null; passed: boolean; latency_ms: number;
+    cost_usd: number | null; failure: string | null; rationale: string;
+  } | null>;
 };
 
 export type ExperimentFailure = {

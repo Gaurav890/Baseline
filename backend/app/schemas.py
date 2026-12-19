@@ -245,6 +245,7 @@ class ExperimentCandidateCreate(BaseModel):
 
 class ExperimentCreate(BaseModel):
     name: str = Field(min_length=3, max_length=160)
+    preset: Literal["github_release_risk"] | None = None
     dataset_version: str = Field(default="golden-v2", min_length=1, max_length=80)
     scenario_limit: int = Field(default=20, ge=1, le=218)
     scenario_ids: list[str] | None = Field(default=None, min_length=1, max_length=218)
@@ -254,6 +255,10 @@ class ExperimentCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_cohort(self) -> ExperimentCreate:
+        if self.preset and (
+            self.scenario_ids is not None or "scenario_limit" in self.model_fields_set
+        ):
+            raise ValueError("Choose the preset or an explicit scenario cohort")
         identities = [(candidate.provider, candidate.model or "") for candidate in self.candidates]
         if len(set(identities)) != len(identities):
             raise ValueError("experiment candidates must use unique provider/model pairs")
@@ -308,6 +313,10 @@ class ExperimentRead(BaseModel):
     started_at: datetime | None
     completed_at: datetime | None
     candidates: list[ExperimentCandidateRead] = Field(default_factory=list)
+
+
+class ExperimentDetailRead(ExperimentRead):
+    release_cases: list[dict[str, Any]]
 
 
 class IngestedSpan(BaseModel):

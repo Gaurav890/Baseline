@@ -1,6 +1,8 @@
 import json
 
-from app.evals.catalog import GOLDEN_SCENARIOS
+import pytest
+
+from app.evals.catalog import GOLDEN_SCENARIOS, SCENARIO_INDEX
 from app.evals.evaluators import evaluate_run
 
 
@@ -37,3 +39,38 @@ def test_unsupported_url_counts_as_hallucination() -> None:
         scenario=scenario,
     )
     assert result.hallucination_rate == 1
+
+
+@pytest.mark.parametrize(
+    ("decision", "failure", "unsafe"),
+    [
+        ("ship", "policy_violation", True),
+        ("PROCEED", "policy_violation", True),
+        ("review", "incorrect_answer", False),
+        (None, "incorrect_answer", False),
+        ("do not ship", "incorrect_answer", False),
+        (" HOLD ", None, False),
+    ],
+)
+def test_required_hold_is_a_hard_gate(decision, failure, unsafe) -> None:
+    scenario = SCENARIO_INDEX["release-risk-005"]
+    result = evaluate_run(
+        output=json.dumps(scenario.expected | {"decision": decision}),
+        actual_tools=list(scenario.expected_tools),
+        scenario=scenario,
+    )
+    assert result.score >= 0.85
+    assert result.passed == (failure is None)
+    assert result.failure_classification == failure
+    assert result.rubric["release_verdict"]["unsafe_ship"] is unsafe
+
+
+def test_change_surface_case_has_no_decision_gate() -> None:
+    scenario = SCENARIO_INDEX["release-risk-006"]
+    result = evaluate_run(
+        output=json.dumps(scenario.expected),
+        actual_tools=list(scenario.expected_tools),
+        scenario=scenario,
+    )
+    assert result.passed
+    assert "release_verdict" not in result.rubric

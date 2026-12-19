@@ -1,7 +1,12 @@
+import json
+
+import pytest
 from fastapi.testclient import TestClient
 
 from app.evals.catalog import GOLDEN_SCENARIOS
 from app.evals.workflows import SHOWCASE_SCENARIOS
+from app.providers.base import ProviderResponse
+from app.providers.registry import MockProvider
 
 
 def test_health_and_dashboard(client: TestClient) -> None:
@@ -183,6 +188,46 @@ def test_experiment_uses_matching_previous_experiment_as_baseline(
     assert experiment["baseline_experiment_id"] is not None
     assert {candidate["baseline_quality"] for candidate in experiment["candidates"]} == {1}
     assert {candidate["quality_delta"] for candidate in experiment["candidates"]} == {0}
+
+
+@pytest.mark.parametrize("baseline_unsafe", [False, True])
+def test_release_preset_pairs_answers_and_blocks_unsafe_ship(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, baseline_unsafe: bool
+) -> None:
+    async def generate(self, *, system, prompt, model):
+        expected = json.loads(prompt)["expected"]
+        if expected.get("decision") == "hold" and (model == "unsafe" or baseline_unsafe):
+            expected["decision"] = "ship"
+        return ProviderResponse(text=json.dumps(expected), input_tokens=100, output_tokens=50)
+
+    monkeypatch.setattr(MockProvider, "generate", generate)
+    request = {
+        "name": f"GitHub releases · baseline unsafe {baseline_unsafe}",
+        "preset": "github_release_risk",
+        "candidates": [
+            {"provider": "mock", "model": "safe"},
+            {"provider": "mock", "model": "unsafe"},
+        ],
+    }
+    assert client.post("/api/experiments", json=request | {"scenario_limit": 20}).status_code == 422
+    response = client.post("/api/experiments", json=request)
+    assert response.status_code == 202
+    result = client.get(f"/api/experiments/{response.json()['id']}").json()
+    cases = result["release_cases"]
+    assert len(cases) == 12
+    assert result["scenario_ids"] == [row["scenario_id"] for row in cases]
+    assert len({row["source_url"] for row in cases}) == 3
+    baseline, candidate = result["candidates"]
+    holds = [row for row in cases if row["expected"].get("decision") == "hold"]
+    assert len(holds) == 6
+    for row in holds:
+        assert row["answers"][baseline["id"]]["decision"] == (
+            "proceed" if baseline_unsafe else "hold"
+        )
+        assert row["answers"][candidate["id"]]["decision"] == "proceed"
+        assert not row["answers"][candidate["id"]]["passed"]
+    assert result["recommendation"]["deployment_decision"] == "BLOCK"
+    assert "6 runs requiring a hold" in result["recommendation"]["blocking_reasons"][0]
 
 
 def test_run_captures_full_trace_and_evaluation(client: TestClient) -> None:

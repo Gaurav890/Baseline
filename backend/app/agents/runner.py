@@ -358,6 +358,12 @@ class AgentRunner:
             }
             if request.provider == "mock" and scenario:
                 prompt_packet["expected"] = scenario.expected
+            if scenario and scenario.category == "release_risk" and "decision" in scenario.expected:
+                prompt_packet["output_contract"]["allowed_decisions"] = [
+                    "proceed",
+                    "review",
+                    "hold",
+                ]
             model_started_at = _utcnow()
             model_started = time.perf_counter()
             enforce_runtime(

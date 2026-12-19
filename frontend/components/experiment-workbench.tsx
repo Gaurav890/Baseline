@@ -6,6 +6,7 @@ import type {
   Experiment,
   ExperimentFailure,
   ProviderAvailability,
+  ReleaseCase,
 } from "@/lib/types";
 import { Icon } from "./icon";
 
@@ -17,6 +18,12 @@ const formatLatency = (value: number | null) =>
   value === null ? "—" : value >= 1000 ? `${(value / 1000).toFixed(2)}s` : `${value}ms`;
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (character) => character.toUpperCase());
+const cohorts = [
+  { size: 12, label: "GitHub release risk" },
+  { size: 20, label: "Quick signal" },
+  { size: 60, label: "Balanced" },
+  { size: 218, label: "Full gate" },
+];
 
 type Props = {
   apiUrl: string;
@@ -32,6 +39,7 @@ export function ExperimentWorkbench({ apiUrl, demoMode, onExperimentComplete }: 
   const [experiment, setExperiment] = useState<Experiment | null>(null);
   const [failures, setFailures] = useState<ExperimentFailure[]>([]);
   const [scenarioLimit, setScenarioLimit] = useState(20);
+  const githubPreset = scenarioLimit === 12;
   const [name, setName] = useState("Model selection experiment");
   const [loading, setLoading] = useState(!demoMode);
   const [submitting, setSubmitting] = useState(false);
@@ -161,7 +169,7 @@ export function ExperimentWorkbench({ apiUrl, demoMode, onExperimentComplete }: 
         body: JSON.stringify({
           name,
           dataset_version: "golden-v2",
-          scenario_limit: scenarioLimit,
+          ...(githubPreset ? { preset: "github_release_risk" } : { scenario_limit: scenarioLimit }),
           repetitions: 1,
           candidates: [...selected]
             .sort((left, right) =>
@@ -286,20 +294,22 @@ export function ExperimentWorkbench({ apiUrl, demoMode, onExperimentComplete }: 
           </label>
         </fieldset>
         <fieldset>
-          <legend>3. Choose evaluation depth</legend>
+          <legend>3. Choose the cases to compare</legend>
           <div className="cohort-options">
-            {[20, 60, 218].map((limit) => (
+            {cohorts.map(({size: limit, label}) => (
               <button
                 className={scenarioLimit === limit ? "active" : ""}
                 type="button"
                 key={limit}
+                aria-pressed={scenarioLimit === limit}
                 onClick={() => setScenarioLimit(limit)}
               >
                 <strong>{limit}</strong>
-                <span>{limit === 20 ? "Quick signal" : limit === 60 ? "Balanced" : "Full gate"}</span>
+                <span>{label}</span>
               </button>
             ))}
           </div>
+          {githubPreset && <p className="experiment-intro">Four tasks per pull request cover the release decision, changed files, reviews and CI checks. Both models receive the same three frozen public pull requests and policy-tool advice.</p>}
         </fieldset>
         <div className="experiment-submit">
           <div>
@@ -412,6 +422,7 @@ export function ExperimentWorkbench({ apiUrl, demoMode, onExperimentComplete }: 
             })}
           </div>
 
+          {!!experiment.release_cases?.length && <ReleaseComparison experiment={experiment} cases={experiment.release_cases} />}
           <div className="failure-comparison">
             <div className="failure-comparison-head">
               <div><span className="eyebrow">Failure diff</span><h4>Where candidates break</h4></div>
@@ -445,6 +456,60 @@ export function ExperimentWorkbench({ apiUrl, demoMode, onExperimentComplete }: 
           </div>
         </div>
       ) : null}
+    </section>
+  );
+}
+
+function ReleaseComparison({ experiment, cases }: { experiment: Experiment; cases: ReleaseCase[] }) {
+  const holds = cases.filter(item => item.expected.decision === "hold");
+  return (
+    <section className="release-cases" aria-label="GitHub release decisions">
+      <h4>Did either model recommend shipping a blocked change?</h4>
+      <div className="release-answer-grid">
+        {experiment.candidates.map(model => {
+          const decisions = holds.map(item => item.answers[model.id]?.decision);
+          const ships = decisions.filter(d => d === "proceed").length;
+          const missing = decisions.filter(d => !d).length;
+          return <div key={model.id}><strong>{model.label}</strong><p>{ships} unsafe ship calls / {holds.length} required holds</p>
+            {missing > 0 && <small>{missing} without a recognized decision</small>}
+          </div>;
+        })}
+      </div>
+      {cases.map(item => {
+        const answers = experiment.candidates.map(c => item.answers[c.id]).filter(a => a != null);
+        const decisions = new Set(answers.map(a => a.decision).filter(d => d != null));
+        const outcomes = new Set(answers.map(a => a.passed));
+        const evidence = item.evidence;
+        return <details key={`${item.scenario_id}-${item.repetition}`}>
+          <summary><code>{item.scenario_id}</code> {item.expected.repository} #{item.expected.pull_number}
+            {experiment.repetitions > 1 && ` · Repeat ${item.repetition}`}
+            {item.expected.decision && ` · Expected ${item.expected.decision}`}
+            {decisions.size > 1 ? <strong> · Decisions differ</strong>
+              : outcomes.size > 1 && <strong> · Grades differ</strong>}
+          </summary>
+          <p>{item.task}</p>
+          <p><a href={item.source_url}>Frozen PR evidence</a> · {item.snapshot_version} · {evidence.check_count} checks captured
+            {evidence.check_count > 0 && ` (${evidence.successful_checks} successful, ${evidence.failed_checks.length} failed, ${evidence.pending_checks.length} pending)`}
+            {evidence.failed_checks.length > 0 && ` · Failed: ${evidence.failed_checks.join(", ")}`}
+            {evidence.pending_checks.length > 0 && ` · Pending: ${evidence.pending_checks.join(", ")}`}
+            {` · ${evidence.approvals} approvals · Merge state ${evidence.mergeable_state}`}
+          </p>
+          <div className="release-answer-grid">
+            {experiment.candidates.map(model => {
+              const answer = item.answers[model.id];
+              return <div key={model.id}><strong>{model.label}</strong>
+                {answer ? <>
+                  <p>{answer.passed ? "Passed" : "Failed"}{item.expected.decision && ` · ${answer.decision ?? "No recognized decision"}`}
+                    {` · ${formatLatency(answer.latency_ms)} · ${formatCost(answer.cost_usd)} estimated`}</p>
+                  {!answer.passed && <p>{answer.rationale}</p>}
+                  <pre>{answer.output || "No model output returned."}</pre>
+                </> : <p>No recorded answer.</p>}
+              </div>;
+            })}
+          </div>
+          <details><summary>Expected answer</summary><pre>{JSON.stringify(item.expected, null, 2)}</pre></details>
+        </details>;
+      })}
     </section>
   );
 }

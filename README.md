@@ -141,7 +141,9 @@ The dashboard labels a source `LIVE` only after a successful check. Every retrie
 
 ## Run a controlled model comparison
 
-The dashboard’s **New comparison** action is the easiest path. Configure at least two provider keys, select the current production baseline, choose 20, 60, or all 218 cases, and review the estimated call count before starting.
+In **New comparison**, choose two configured models and mark the one you use today. **GitHub release risk** runs four tasks against each of three frozen public pull requests, for 24 model calls. Expand a case to see both answers, the expected result, and the captured CI evidence. Balanced comparisons are also available with 20, 60, or all 218 cases.
+
+In one measured run, both models held all six tasks that required a hold. They disagreed on whether a Flask change required approval. [Read the comparison, including cost and latency](docs/github-release-comparison.md).
 
 The API contract is also available directly:
 
