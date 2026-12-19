@@ -2548,8 +2548,23 @@ footer {
 }
 
 .cohort-options {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+
+.release-cases { margin: 20px 0; font-size: 13px; }
+.release-cases h4 { margin-bottom: 10px; }
+.release-cases details { border-top: 1px solid var(--line); padding: 10px 0; }
+.release-cases summary { cursor: pointer; }
+.release-cases code { color: var(--orange); }
+.release-cases p { margin: 8px 0; }
+.release-answer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.release-answer-grid > div { background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 12px; min-width: 0; }
+.release-cases pre { font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .cohort-options button {
   background: var(--surface);

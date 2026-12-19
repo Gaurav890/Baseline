@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import or_, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -92,24 +92,35 @@ def _suite_result(suite: Any) -> dict[str, Any]:
     }
 
 
+def _extend_lease(job_id: str, worker_id: str) -> None:
+    with SessionLocal() as lease_db:
+        lease_db.execute(
+            update(EvaluationJob)
+            .where(
+                EvaluationJob.id == job_id,
+                EvaluationJob.status == "running",
+                EvaluationJob.lease_owner == worker_id,
+            )
+            .values(
+                lease_expires_at=datetime.now(UTC) + timedelta(seconds=settings.job_lease_seconds)
+            )
+        )
+        lease_db.commit()
+
+
 async def _renew_lease(job_id: str, worker_id: str) -> None:
     interval = max(10, settings.job_lease_seconds // 3)
+    delay = interval
     while True:
-        await asyncio.sleep(interval)
-        with SessionLocal() as lease_db:
-            lease_db.execute(
-                update(EvaluationJob)
-                .where(
-                    EvaluationJob.id == job_id,
-                    EvaluationJob.status == "running",
-                    EvaluationJob.lease_owner == worker_id,
-                )
-                .values(
-                    lease_expires_at=datetime.now(UTC)
-                    + timedelta(seconds=settings.job_lease_seconds)
-                )
-            )
-            lease_db.commit()
+        await asyncio.sleep(delay)
+        try:
+            await asyncio.to_thread(_extend_lease, job_id, worker_id)
+            delay = interval
+        except OperationalError as exc:
+            # A local SQLite run can hold the only writer lock during a provider call.
+            if getattr(exc.orig, "sqlite_errorname", None) not in {"SQLITE_BUSY", "SQLITE_LOCKED"}:
+                raise
+            delay = 1
 
 
 async def execute_job(

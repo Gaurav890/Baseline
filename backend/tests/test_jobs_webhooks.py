@@ -1,15 +1,45 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
+import sqlite3
 from datetime import UTC, datetime
 
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 
 from app.connectors.base import ConnectorHealth, HealthStatus, Provenance
 from app.database import SessionLocal
+from app.jobs import service as job_service
 from app.services.integrations import _persist_snapshot
+
+
+def test_lease_heartbeat_retries_sqlite_writer_contention(monkeypatch: pytest.MonkeyPatch) -> None:
+    attempts = []
+    delays = []
+
+    def extend(job_id, owner):
+        attempts.append((job_id, owner))
+        if len(attempts) == 1:
+            busy = sqlite3.OperationalError("database is locked")
+            busy.sqlite_errorname = "SQLITE_BUSY"
+            raise OperationalError("UPDATE", {}, busy)
+
+    async def sleep(delay):
+        delays.append(delay)
+        if len(attempts) == 2:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(job_service, "_extend_lease", extend)
+    monkeypatch.setattr(job_service.asyncio, "sleep", sleep)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(job_service._renew_lease("job", "worker"))
+    assert attempts == [("job", "worker")] * 2
+    assert delays[1] == 1
+    assert delays[0] == delays[2] > delays[1]
 
 
 def test_liveness_and_readiness(client: TestClient) -> None:

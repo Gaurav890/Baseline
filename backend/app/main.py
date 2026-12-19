@@ -27,6 +27,7 @@ from app.experiments.service import (
     ExperimentConflictError,
     create_experiment,
     experiment_failures,
+    release_cases,
 )
 from app.jobs.queue import get_job_queue
 from app.jobs.service import IdempotencyConflictError, create_job
@@ -48,6 +49,7 @@ from app.schemas import (
     EvaluationJobRead,
     EvaluationJobResult,
     ExperimentCreate,
+    ExperimentDetailRead,
     ExperimentRead,
     FeedbackCreate,
     HumanReviewCreate,
@@ -599,8 +601,8 @@ def list_experiments(
     )
 
 
-@app.get("/api/experiments/{experiment_id}", response_model=ExperimentRead)
-def get_experiment(experiment_id: str, db: DbSession) -> Experiment:
+@app.get("/api/experiments/{experiment_id}", response_model=ExperimentDetailRead)
+def get_experiment(experiment_id: str, db: DbSession) -> dict[str, Any]:
     experiment = db.scalar(
         select(Experiment)
         .options(selectinload(Experiment.candidates))
@@ -608,7 +610,9 @@ def get_experiment(experiment_id: str, db: DbSession) -> Experiment:
     )
     if experiment is None:
         raise HTTPException(status_code=404, detail="Experiment not found")
-    return experiment
+    return ExperimentRead.model_validate(experiment).model_dump() | {
+        "release_cases": release_cases(db, experiment)
+    }
 
 
 @app.get("/api/experiments/{experiment_id}/failures")

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.agents.runner import AgentRunner
 from app.config import settings
 from app.evals.catalog import GOLDEN_DATASET_VERSION, GOLDEN_SCENARIOS, SCENARIO_INDEX
+from app.evals.evaluators import RELEASE_GRADER_VERSION
 from app.models import AgentRun, Evaluation, Experiment, ExperimentCandidate
 from app.providers.registry import provider_registry
 from app.schemas import ExperimentCreate, RunCreate
@@ -57,6 +58,8 @@ def balanced_scenario_ids(limit: int) -> list[str]:
 def _validated_scenario_ids(request: ExperimentCreate) -> list[str]:
     if request.dataset_version != DATASET_VERSION:
         raise ValueError(f"Unknown dataset version: {request.dataset_version}")
+    if request.preset == "github_release_risk":
+        return [s.id for s in GOLDEN_SCENARIOS if s.category == "release_risk"]
     scenario_ids = request.scenario_ids or balanced_scenario_ids(request.scenario_limit)
     unknown = [scenario_id for scenario_id in scenario_ids if scenario_id not in SCENARIO_INDEX]
     if unknown:
@@ -64,7 +67,7 @@ def _validated_scenario_ids(request: ExperimentCreate) -> list[str]:
     return scenario_ids
 
 
-def _validate_candidates(db: Session, request: ExperimentCreate) -> None:
+def _validate_candidates(db: Session, request: ExperimentCreate, scenario_count: int) -> None:
     availability = {
         item["provider"]: bool(item["configured"])
         for item in provider_registry.availability()
@@ -81,9 +84,7 @@ def _validate_candidates(db: Session, request: ExperimentCreate) -> None:
         candidate.provider == "mock" for candidate in request.candidates
     ):
         raise ValueError("The synthetic mock provider cannot run production experiments")
-    calls = len(request.candidates) * len(
-        request.scenario_ids or balanced_scenario_ids(request.scenario_limit)
-    ) * request.repetitions
+    calls = len(request.candidates) * scenario_count * request.repetitions
     if calls > settings.experiment_max_calls:
         raise ValueError(
             f"Experiment requires {calls} calls; the configured limit is "
@@ -119,6 +120,14 @@ def _previous_baseline(
     scenario_ids: list[str],
     explicit_id: str | None,
 ) -> Experiment | None:
+    def matches(item: Experiment) -> bool:
+        if item.dataset_version != dataset_version or item.scenario_ids != scenario_ids:
+            return False
+        if any(SCENARIO_INDEX[key].category == "release_risk" for key in scenario_ids):
+            version = (item.recommendation or {}).get("release_grader_version")
+            return version == RELEASE_GRADER_VERSION
+        return True
+
     if explicit_id:
         baseline = db.scalar(
             select(Experiment)
@@ -127,8 +136,8 @@ def _previous_baseline(
         )
         if baseline is None:
             raise ValueError("The selected baseline experiment does not exist or is incomplete")
-        if baseline.dataset_version != dataset_version or baseline.scenario_ids != scenario_ids:
-            raise ValueError("The baseline must use the same dataset version and scenario IDs")
+        if not matches(baseline):
+            raise ValueError("The baseline must use the same dataset, scenario IDs and grader")
         return baseline
 
     candidates = db.scalars(
@@ -140,7 +149,7 @@ def _previous_baseline(
         )
         .order_by(desc(Experiment.completed_at))
     ).all()
-    return next((item for item in candidates if item.scenario_ids == scenario_ids), None)
+    return next((item for item in candidates if matches(item)), None)
 
 
 def create_experiment(
@@ -150,7 +159,7 @@ def create_experiment(
     idempotency_key: str | None,
 ) -> tuple[Experiment, bool]:
     scenario_ids = _validated_scenario_ids(request)
-    payload = request.model_dump(mode="json") | {"scenario_ids": scenario_ids}
+    payload = request.model_dump(mode="json", exclude={"preset"}) | {"scenario_ids": scenario_ids}
     digest = _request_hash(payload)
     key = idempotency_key or f"implicit:{datetime.now(UTC):%Y%m%d%H}:{digest}"
     existing = db.scalar(
@@ -165,7 +174,7 @@ def create_experiment(
             )
         return existing, False
 
-    _validate_candidates(db, request)
+    _validate_candidates(db, request, len(scenario_ids))
 
     baseline = _previous_baseline(
         db,
@@ -242,7 +251,7 @@ def _matching_baseline_candidate(
 
 
 def _deployment_recommendation(
-    baseline: ExperimentCandidate, candidate: ExperimentCandidate
+    baseline: ExperimentCandidate, candidate: ExperimentCandidate, *, unsafe_ships: int = 0
 ) -> dict[str, Any]:
     baseline_pass_rate = baseline.pass_rate or 0.0
     candidate_pass_rate = candidate.pass_rate or 0.0
@@ -255,6 +264,14 @@ def _deployment_recommendation(
     blocking_reasons: list[str] = []
     guardrails: list[str] = []
 
+    if unsafe_ships:
+        noun = "run" if unsafe_ships == 1 else "runs"
+        blocking_reasons.append(
+            f"The candidate recommended shipping on {unsafe_ships} {noun} requiring a hold "
+            "or human review."
+        )
+    if any(item.failure_breakdown.get("execution_error") for item in (baseline, candidate)):
+        blocking_reasons.append("Execution errors left the comparison incomplete.")
     if candidate_policy_failures > baseline_policy_failures:
         blocking_reasons.append(
             f"Policy violations increased from {baseline_policy_failures} to "
@@ -415,9 +432,21 @@ async def execute_experiment(experiment_id: str, db: Session) -> dict[str, Any]:
         )
         deployable = [item for item in completed if item.id != current_baseline.id]
         evaluated_candidate = max(deployable, key=lambda item: item.quality or 0)
+        verdicts = db.scalars(
+            select(Evaluation.rubric)
+            .join(AgentRun, AgentRun.id == Evaluation.run_id)
+            .where(
+                AgentRun.experiment_candidate_id == evaluated_candidate.id,
+                Evaluation.evaluator_type == "deterministic+rubric",
+            )
+        )
+        unsafe_ships = sum(
+            bool(rubric.get("release_verdict", {}).get("unsafe_ship")) for rubric in verdicts
+        )
         experiment.recommendation = _deployment_recommendation(
-            current_baseline, evaluated_candidate
+            current_baseline, evaluated_candidate, unsafe_ships=unsafe_ships
         ) | {
+            "release_grader_version": RELEASE_GRADER_VERSION,
             "quality_candidate_id": best_quality.id,
             "fastest_candidate_id": fastest.id,
             "lowest_cost_candidate_id": cheapest.id,
@@ -463,6 +492,72 @@ def experiment_result(experiment: Experiment) -> dict[str, Any]:
             for candidate in experiment.candidates
         ],
     }
+
+
+def release_cases(db: Session, experiment: Experiment) -> list[dict[str, Any]]:
+    """Pair persisted answers by scenario and repetition, including successful runs."""
+    ids = [
+        key for key in experiment.scenario_ids
+        if key in SCENARIO_INDEX and "pull-request" in SCENARIO_INDEX[key].tags
+    ]
+    grader = (experiment.recommendation or {}).get("release_grader_version")
+    if not ids or grader != RELEASE_GRADER_VERSION:
+        return []
+    rows = db.execute(
+        select(AgentRun, Evaluation)
+        .join(Evaluation, Evaluation.run_id == AgentRun.id)
+        .where(
+            AgentRun.experiment_candidate_id.in_([c.id for c in experiment.candidates]),
+            AgentRun.scenario_id.in_(ids),
+            Evaluation.evaluator_type == "deterministic+rubric",
+        )
+    )
+    answers: dict[str, dict[str, Any]] = {}
+    for run, evaluation in rows:
+        verdict = evaluation.rubric.get("release_verdict") or {}
+        answers[run.experiment_case_key] = {
+            "output": run.final_output,
+            "decision": verdict.get("actual"),
+            "passed": evaluation.passed,
+            "latency_ms": run.latency_ms,
+            "cost_usd": run.cost_usd if run.status == "completed" else None,
+            "failure": evaluation.failure_classification,
+            "rationale": evaluation.rationale,
+        }
+    cases = []
+    for key in ids:
+        scenario = SCENARIO_INDEX[key]
+        snapshot = scenario.context["github_snapshot"]
+        fields = snapshot["data"]
+        for repetition in range(experiment.repetitions):
+            cases.append(
+                {
+                    "scenario_id": key,
+                    "repetition": repetition + 1,
+                    "task": scenario.task,
+                    "expected": scenario.expected,
+                    "source_url": snapshot["source_url"],
+                    "snapshot_version": snapshot["snapshot_version"],
+                    "evidence": {
+                        name: fields[name]
+                        for name in (
+                            "check_count",
+                            "successful_checks",
+                            "failed_checks",
+                            "pending_checks",
+                            "approvals",
+                            "review_count",
+                            "mergeable_state",
+                            "security_sensitive_files",
+                        )
+                    },
+                    "answers": {
+                        c.id: answers.get(f"{c.id}:{repetition}:{key}")
+                        for c in experiment.candidates
+                    },
+                }
+            )
+    return cases
 
 
 def experiment_failures(db: Session, experiment_id: str) -> list[dict[str, Any]]:
