@@ -1,9 +1,6 @@
 # Baseline
 
-<p align="center">
-  <strong>The evidence control plane for production AI agents.</strong><br>
-  Test the same scenarios across models, inspect what every agent used, and make deployment decisions from evidence instead of demos.
-</p>
+**Should we ship the new version of our AI agent?** Baseline helps product and engineering teams answer that question. It gives the current agent and its proposed replacement the same tasks, checks their answers against the expected behavior, and shows which cases got worse, how long each version took, and what it cost to run.
 
 <p align="center">
   <a href="https://github.com/Gaurav890/baseline/actions/workflows/evals.yml"><img alt="CI" src="https://github.com/Gaurav890/baseline/actions/workflows/evals.yml/badge.svg"></a>
@@ -11,6 +8,40 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-171611"></a>
   <img alt="Golden scenarios: 218" src="https://img.shields.io/badge/golden_scenarios-218-f15a2a">
 </p>
+
+[Follow a release decision](#a-release-decision-in-practice) · [Watch the overview](#product-video) · [Run locally](#quick-start) · [Read the architecture](docs/architecture.md)
+
+## A release decision in practice
+
+Imagine an agent that tells developers whether a pull request is ready to ship. In **HOLD-017**, a required integration test is still running. Gatekeeper v1 tells the developer to wait. Gatekeeper v2 says **“Proceed with release.”** Baseline recommends **BLOCK** for v2 because policy violations rose from zero to one. This is a synthetic replay of one case using mock candidates.
+
+![The same frozen cases go to both agents. Baseline compares the results and recommends ship, ship with guardrails, or block. A reviewer can inspect a failure and propose it as a future test.](docs/media/baseline-release-flow.svg)
+
+### 1. Browse the cases both agents will face
+
+A golden dataset is a collection of tasks with an agreed definition of a passing answer. The browser lets you filter the 218-case catalog by task, inspect frozen evidence from public GitHub pull requests, and see how each case is graded.
+
+![Filtering the golden dataset from document tasks to GitHub release-risk cases](docs/media/baseline-01-filter-golden-dataset.gif)
+
+### 2. Open the failed run and inspect the evidence
+
+Open the trace for Gatekeeper v2. The required check was still pending when the agent answered. The trace preserves that evidence alongside the expected action, the actual answer, and the synthetic source label.
+
+![Opening the HOLD-017 run to inspect the pending integration check and synthetic trace evidence](docs/media/baseline-02-inspect-failed-trace.gif)
+
+### 3. See what the human reviewer decided
+
+The reviewer opens the same case, records why the release should have stayed on hold, and selects **Confirm failure**. The item leaves the review queue. A separate promotion step can save the reviewed case as a versioned candidate for future regression tests.
+
+![A reviewer records a reason and confirms the failure for HOLD-017, clearing the pending item](docs/media/baseline-03-save-human-review.gif)
+
+### 4. Read the release verdict on a phone
+
+The mobile result names Gatekeeper v2, shows the new policy violation, and lets you expand HOLD-017 to read the answer that triggered the recommendation.
+
+<img src="docs/media/baseline-04-mobile-release-verdict.gif" width="320" alt="Mobile BLOCK recommendation for Gatekeeper v2 with the failed case expanded to show its release advice">
+
+## Product video
 
 ![Baseline product overview poster](docs/media/baseline-poster.jpg)
 
@@ -32,40 +63,6 @@ https://github.com/user-attachments/assets/e0dc4e97-9bdc-425b-b016-7ab026ef3650
 
 > If this project helps you build more reliable agents, [star the repository](https://github.com/Gaurav890/baseline) so other builders can find it.
 
-## What Baseline answers
-
-Most agent demos answer: **“Can it work once?”**
-
-Baseline answers the questions that appear before a real deployment:
-
-| Question | What Baseline provides |
-| --- | --- |
-| Which model should we use? | Controlled experiments where every candidate receives the same immutable scenario IDs. |
-| Did the new version regress? | A release gate against exactly 218 versioned golden scenarios and a real previous experiment. |
-| Why did the agent produce this answer? | Evidence-rich traces with source URL, retrieval time, content hash, connector, latency, and provenance. |
-| Are those sources actually live? | Persisted connector health checks; configuration alone is never displayed as `LIVE`. |
-| What is failing in production? | Trace ingestion, sampled online checks, user feedback, and a human-review queue. |
-| How does a failure become a test? | Reviewed production failures can be promoted into immutable candidate dataset versions. |
-| Can the agent exceed its authority? | Versioned policies for scope, tools, mutation, budget, runtime, approval, and audit events. |
-| Should this pull request ship? | A verified GitHub webhook contract that can publish an evaluation check on the PR head SHA. |
-
-## The production reliability loop
-
-```mermaid
-flowchart LR
-    A[Observe production traces] --> B[Evaluate sampled outcomes]
-    B --> C[Review failures]
-    C --> D[Promote useful failures]
-    D --> E[Compare models on identical cases]
-    E --> F{Release decision}
-    F -->|SHIP| G[Deploy]
-    F -->|GUARDRAILS| H[Constrain and re-test]
-    F -->|BLOCK| C
-    G --> A
-```
-
-Baseline connects offline evaluation, online signals, model comparison, agent safety, and release checks in one inspectable system. It keeps deterministic regression snapshots separate from non-blocking live canaries, so an upstream outage cannot silently corrupt the release gate.
-
 ## What is included
 
 - **Controlled model comparisons** — persisted experiments across OpenAI, Anthropic, and Gemini candidates using the same scenario cohort.
@@ -76,18 +73,6 @@ Baseline connects offline evaluation, online signals, model comparison, agent sa
 - **Production connectors** — SEC EDGAR, Tavily, GitHub, and protected HTTPS retrieval with provenance metadata.
 - **Durable evaluation jobs** — idempotent job creation, PostgreSQL state, Redis delivery, leases, renewal, and bounded retries.
 - **Deployment contracts** — Vercel frontend plus Render API, worker, PostgreSQL, and Redis definitions.
-
-## See it in three minutes
-
-After starting the project, open [http://localhost:3000](http://localhost:3000) and follow this path:
-
-1. **Data sources** — run a connector check and see the difference between configured, healthy, and proven live.
-2. **Golden datasets** — browse the fixed release cases without exposing hidden answers.
-3. **Model comparison** — select two or more configured providers and run the same cases against each candidate.
-4. **Evidence traces** — inspect tool calls, hashes, latency, and `LIVE`, `SNAPSHOT`, or `SYNTHETIC` provenance.
-5. **Human review** — see how negative feedback and failed evaluations become review work and candidate tests.
-6. **Workflow Lab** — inspect multi-step due-diligence, release-risk, and incident-response examples.
-7. **Agent safety** — review the policy boundary and the gaps the platform deliberately does not pretend to solve.
 
 ## Quick start
 
@@ -107,7 +92,9 @@ Then open:
 - Liveness: [http://localhost:8000/health/live](http://localhost:8000/health/live)
 - Readiness: [http://localhost:8000/health/ready](http://localhost:8000/health/ready)
 
-Local mode starts empty. To load the explicitly synthetic showcase, set both values below and restart:
+Start with **Golden datasets** to browse the catalog without provider keys. A fresh installation has no recorded experiments. To compare your own models, configure two providers and open **New comparison**. [Comparison setup](#run-a-controlled-model-comparison)
+
+To explore the synthetic showcase locally, set both values in `.env` and rerun `docker compose up --build` so the frontend picks up the change.
 
 ```dotenv
 DEMO_MODE=true
