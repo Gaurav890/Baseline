@@ -17,43 +17,29 @@ Imagine an agent that tells developers whether a pull request is ready to ship. 
 
 ![The same frozen cases go to both agents. Baseline compares the results and recommends ship, ship with guardrails, or block. A reviewer can inspect a failure and propose it as a future test.](docs/media/baseline-release-flow.svg)
 
-Open a recording to see the dashboard in action.
-
-<details>
-<summary><strong>1. Browse the cases both agents will face</strong></summary>
+### 1. Browse the cases both agents will face
 
 A golden dataset is a collection of tasks with an agreed definition of a passing answer. The browser lets you filter the 218-case catalog by task, inspect frozen evidence from public GitHub pull requests, and see how each case is graded.
 
 ![Filtering the golden dataset from document tasks to GitHub release-risk cases](docs/media/baseline-01-filter-golden-dataset.gif)
 
-</details>
-
-<details>
-<summary><strong>2. Open the failed run and inspect the evidence</strong></summary>
+### 2. Open the failed run and inspect the evidence
 
 Open the trace for Gatekeeper v2. The required check was still pending when the agent answered. The trace preserves that evidence alongside the expected action, the actual answer, and the synthetic source label.
 
 ![Opening the HOLD-017 run to inspect the pending integration check and synthetic trace evidence](docs/media/baseline-02-inspect-failed-trace.gif)
 
-</details>
-
-<details>
-<summary><strong>3. See what the human reviewer decided</strong></summary>
+### 3. See what the human reviewer decided
 
 The reviewer opens the same case, records why the release should have stayed on hold, and selects **Confirm failure**. The item leaves the review queue. A separate promotion step can save the reviewed case as a versioned candidate for future regression tests.
 
 ![A reviewer records a reason and confirms the failure for HOLD-017, clearing the pending item](docs/media/baseline-03-save-human-review.gif)
 
-</details>
-
-<details>
-<summary><strong>4. Read the release verdict on a phone</strong></summary>
+### 4. Read the release verdict on a phone
 
 The mobile result names Gatekeeper v2, shows the new policy violation, and lets you expand HOLD-017 to read the answer that triggered the recommendation.
 
 <img src="docs/media/baseline-04-mobile-release-verdict.gif" width="320" alt="Mobile BLOCK recommendation for Gatekeeper v2 with the failed case expanded to show its release advice">
-
-</details>
 
 ## Product video
 
