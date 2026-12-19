@@ -43,12 +43,8 @@ The mobile result names Gatekeeper v2, shows the new policy violation, and lets 
 
 ## Product video
 
-![Baseline product overview poster](docs/media/baseline-poster.jpg)
-
-https://github.com/user-attachments/assets/e0dc4e97-9bdc-425b-b016-7ab026ef3650
-
 <p align="center">
-  <a href="https://github.com/user-attachments/assets/e0dc4e97-9bdc-425b-b016-7ab026ef3650"><strong>▶ Watch video</strong></a>
+  <a href="docs/demo.md"><img src="docs/media/baseline-poster.jpg" alt="Watch the 23-second Baseline product demo"><br><strong>▶ Watch video · 23 seconds</strong></a>
   ·
   <a href="docs/media/baseline-demo.mp4?raw=true"><strong>Download MP4</strong></a>
   ·
