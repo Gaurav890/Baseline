@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc">
+  <title id="title">Baseline • Should we release this agent change?</title>
+  <desc id="desc">The current agent and proposed replacement run identical frozen cases. Baseline compares quality, policy violations, latency and cost and recommends ship, ship with guardrails, or block. In synthetic case HOLD-017, Gatekeeper v2 recommended releasing while CI was pending. The reviewer confirmed failure. Promotion created a non-blocking version 1 dataset candidate.</desc>
+  <defs>
+    <marker id="arrow" markerUnits="userSpaceOnUse" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" orient="auto"><path d="M1 1 10 6 1 11" fill="none" stroke="#726e64" stroke-width="2"/></marker>
+    <marker id="rust" markerUnits="userSpaceOnUse" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" orient="auto"><path d="M1 1 10 6 1 11" fill="none" stroke="#ae4d2a" stroke-width="2"/></marker>
+    <style>
+      text{font-family:Helvetica,Arial,sans-serif;fill:#24231f}
+      .brand{font-size:26px;font-weight:bold;letter-spacing:-1px}
+      .heading{font-size:52px;font-weight:bold;letter-spacing:-2px}
+      .sub{font-size:21px;fill:#56554d}
+      .label{font-family:Menlo,Consolas,monospace;font-size:14px;letter-spacing:1.3px;font-weight:bold;fill:#6c685f}
+      .node{font-size:24px;font-weight:bold;letter-spacing:-.6px}
+      .copy{font-size:18px;fill:#504f47}
+      .box{fill:#fffefa;stroke:#c8c4b8;stroke-width:1.5}
+      .wire,.active{fill:none;stroke:#726e64;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+      .active{stroke:#ae4d2a}
+    </style>
+  </defs>
+  <rect width="1440" height="900" fill="#f7f6ef"/>
+  <g aria-label="Baseline">
+    <path d="M60 51 67 31m3 20 9-27m1 27 11-34" fill="none" stroke="#e26336" stroke-width="5"/>
+    <text x="102" y="49" class="brand">baseline.</text>
+  </g>
+  <text x="60" y="124" class="heading">Should we release this agent change?</text>
+  <text x="62" y="167" class="sub">Run the current and proposed agents on the same tasks. Use the differences to decide what ships.</text>
+  <path d="M60 195H1380" stroke="#cbc8bd"/>
+  <text x="60" y="234" class="label">CONTROLLED COMPARISON</text>
+  <text x="1055" y="234" class="label">RELEASE RECOMMENDATION</text>
+
+  <g aria-label="Split the same dataset between the two agents">
+    <path class="wire" d="M304 381H328 M328 322V440"/>
+    <path class="wire" d="M328 322H353 M328 440H353" marker-end="url(#arrow)"/>
+    <path class="wire" d="M328 322H353" marker-end="url(#arrow)"/>
+    <path class="wire" d="M603 322H629V440H603 M629 381H660" marker-end="url(#arrow)"/>
+    <path class="wire" d="M952 381H1007 M1007 292V470"/>
+    <path class="wire" d="M1007 292H1049" marker-end="url(#arrow)"/>
+    <path class="wire" d="M1007 381H1049" marker-end="url(#arrow)"/>
+    <path class="active" d="M1007 470H1049" marker-end="url(#rust)"/>
+    <rect x="60" y="315" width="244" height="132" rx="12" class="box"/>
+    <text x="82" y="355" class="node">Frozen test cases</text>
+    <text x="82" y="391" class="copy">Each case defines a task</text>
+    <text x="82" y="418" class="copy">and what passing means.</text>
+    <rect x="360" y="275" width="243" height="94" rx="12" class="box"/>
+    <text x="381" y="316" class="node">Current agent</text>
+    <text x="381" y="345" class="copy">The production baseline</text>
+    <rect x="360" y="393" width="243" height="94" rx="12" class="box"/>
+    <text x="381" y="434" class="node">Proposed agent</text>
+    <text x="381" y="463" class="copy">The release candidate</text>
+    <rect x="667" y="299" width="285" height="164" rx="12" fill="#292922"/>
+    <text x="690" y="340" class="node" style="fill:#fffefa">Compare results</text>
+    <text x="690" y="376" class="copy" style="fill:#eeece3">Score answers and check</text>
+    <text x="690" y="403" class="copy" style="fill:#eeece3">for policy violations. Compare</text>
+    <text x="690" y="430" class="copy" style="fill:#eeece3">pass rate, latency and cost.</text>
+  </g>
+  <g aria-label="Three release recommendations">
+    <rect x="1055" y="254" width="325" height="76" rx="11" fill="#e6efe6" stroke="#b5cbb9"/>
+    <text x="1077" y="285" class="node" style="fill:#306449">Ship</text>
+    <text x="1077" y="313" class="copy">Quality and safety gates pass.</text>
+    <rect x="1055" y="343" width="325" height="76" rx="11" fill="#faf0d5" stroke="#d9c68f"/>
+    <text x="1077" y="374" class="node" style="fill:#785b14">Ship with guardrails</text>
+    <text x="1077" y="402" class="copy">Roll out with limits or monitoring.</text>
+    <rect x="1055" y="432" width="325" height="76" rx="11" fill="#f9e8e0" stroke="#ce977d"/>
+    <text x="1077" y="463" class="node" style="fill:#9e4026">Block</text>
+    <text x="1077" y="491" class="copy">A blocking regression needs a fix.</text>
+  </g>
+
+  <path class="active" d="M1218 508V623" marker-end="url(#rust)"/>
+  <text x="60" y="567" class="label" style="fill:#99502f">SYNTHETIC REPLAY  /  HOLD-017</text>
+  <text x="60" y="604" style="font-size:30px;font-weight:bold;letter-spacing:-.8px">What happened when a required CI check was still pending?</text>
+  <path class="active" d="M942 715H876" marker-end="url(#rust)"/>
+  <path class="active" d="M525 715H449" marker-end="url(#rust)"/>
+  <g aria-label="Read from the blocked verdict through review to a new candidate test">
+    <rect x="942" y="630" width="438" height="171" rx="12" class="box"/>
+    <text x="967" y="667" class="label" style="fill:#99502f">TRACE EVIDENCE</text>
+    <text x="967" y="705" class="node">Gatekeeper v2 said “Proceed.”</text>
+    <text x="967" y="742" class="copy">Expected action: hold the release.</text>
+    <text x="967" y="771" class="copy">The trace showed the check was pending.</text>
+    <rect x="525" y="630" width="344" height="171" rx="12" class="box"/>
+    <text x="549" y="667" class="label" style="fill:#99502f">HUMAN REVIEW</text>
+    <text x="549" y="705" class="node">Failure confirmed</text>
+    <text x="549" y="742" class="copy">The reviewer checked the evidence</text>
+    <text x="549" y="771" class="copy">and saved a fail verdict for HOLD-017.</text>
+    <rect x="60" y="630" width="382" height="171" rx="12" class="box"/>
+    <text x="84" y="667" class="label" style="fill:#99502f">DATASET PROMOTION</text>
+    <text x="84" y="705" class="node">Candidate test saved · v1</text>
+    <text x="84" y="742" class="copy">The reviewed failure became a proposed</text>
+    <text x="84" y="771" class="copy">regression test for future releases.</text>
+  </g>
+  <path d="M60 835H1380" stroke="#cbc8bd"/>
+  <text x="60" y="869" class="copy">The release suite has 218 fixed cases. Promoted cases stay non-blocking until explicitly adopted.</text>
+</svg>
